@@ -24,3 +24,20 @@
 ![C4 Container: MVP открытия депозитов онлайн](Task3/c4_container_mvp.png)
 
 [PlantUML](Task3/c4_container_mvp.puml).
+
+# Задание 4. Передача ставок в кол-центр
+
+- [ADR: передача актуальных ставок в кол-центры (включая список крупных задач по системам)](Task4/ADR_callcenter_rates.md)
+- [Дорожная карта реализации — RoadMap (draw.io)](Task4/RoadMap_bank_Standart.drawio)
+
+**Диаграмма контекста (C4 Context)**
+
+![C4 Context: передача актуальных ставок в кол-центры](Task4/c4_context_callcenter.png)
+
+[PlantUML](Task4/c4_context_callcenter.puml).
+
+**Диаграмма компонентов (C4 Components)**
+
+![C4 Components: передача актуальных ставок в кол-центры](Task4/c4_components_callcenter.png)
+
+[PlantUML](Task4/c4_components_callcenter.puml).
