@@ -1,0 +1,52 @@
+@startuml c4_components_callcenter
+!include <C4/C4_Component>
+
+LAYOUT_TOP_DOWN()
+skinparam nodesep 40
+skinparam ranksep 60
+
+title Банк «Стандарт» — C4 Components: передача актуальных ставок в кол-центры
+
+Person(cc_operator, "Оператор кол-центра", "Консультирует клиентов по актуальным ставкам")
+Person(partner_op, "Оператор партнёрского кол-центра", "Консультирует клиентов при перегрузке кол-центра банка")
+
+Container(cc_ui, "Веб-интерфейс кол-центра", "React.js", "Раздел отображения актуальных депозитных ставок для операторов")
+
+Container_Boundary(cc_backend, "Бэкенд Системы кол-центра — Java Spring Boot") {
+    Component(cc_rates_api, "Контроллер ставок", "Java / Spring Web", "Отдаёт актуальные ставки в веб-интерфейс операторов")
+    Component(cc_sync, "Планировщик синхронизации ставок", "Java / Spring Scheduler", "По расписанию запрашивает актуальные ставки в Сервисе интеграции АБС")
+    Component(cc_repo, "Репозиторий ставок", "Java / Spring Data JPA", "Читает и обновляет локальную копию ставок")
+}
+
+ContainerDb(cc_db, "БД Системы кол-центра", "PostgreSQL", "Локальная копия актуальных депозитных ставок")
+
+Container_Boundary(abs_int, "Сервис интеграции АБС — Java Spring Boot") {
+    Component(rates_api, "REST API ставок", "Java / Spring Web", "Отдаёт актуальные депозитные ставки Системе кол-центра")
+    Component(rates_reader, "Компонент чтения и кэширования ставок", "Java / Spring Service", "Считывает утверждённые ставки из БД АБС и кэширует их в памяти")
+    Component(file_exporter, "Экспортёр файлов ставок", "Java / Spring Scheduler", "Формирует CSV-файл актуальных ставок и контрольную сумму (без ПДн)")
+    Component(sftp_client, "SFTP-клиент", "Java / Spring Integration SFTP", "Загружает файл ставок на SFTP-сервер и ведёт аудит выгрузок")
+}
+
+ContainerDb(abs_db, "БД и логика АБС", "Oracle PL/SQL", "Утверждённые актуальные ставки по депозитам")
+Container(sftp, "SFTP-сервер (DMZ)", "OpenSSH SFTP", "Изолированный каталог файлов ставок с доступом по SSH-ключам")
+System_Ext(partner_cc, "Система партнёрского кол-центра", "По расписанию загружает файл ставок по SFTP и отображает операторам партнёра")
+
+Rel(cc_operator, cc_ui, "Просматривает актуальные ставки", "HTTPS")
+Rel(cc_ui, cc_rates_api, "Запрашивает список ставок", "HTTPS / REST")
+Rel(cc_rates_api, cc_repo, "Читает ставки")
+Rel(cc_sync, cc_repo, "Сохраняет обновлённые ставки")
+Rel(cc_repo, cc_db, "Читает и записывает ставки", "JDBC / SQL")
+
+Rel(cc_sync, rates_api, "Запрашивает актуальные ставки\nпо расписанию", "HTTPS / REST")
+Rel(rates_api, rates_reader, "Читает ставки из кэша")
+Rel(file_exporter, rates_reader, "Получает актуальные ставки")
+Rel(rates_reader, abs_db, "Считывает утверждённые ставки", "JDBC / PL/SQL")
+Rel(file_exporter, sftp_client, "Передаёт сформированный файл")
+Rel(sftp_client, sftp, "Загружает файл ставок", "SFTP")
+
+Rel(partner_cc, sftp, "Скачивает актуальный файл ставок", "SFTP")
+Rel(partner_op, partner_cc, "Просматривает актуальные ставки", "Интерфейс системы")
+
+SHOW_LEGEND()
+
+@enduml

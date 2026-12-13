@@ -1,0 +1,68 @@
+@startuml c4_container_mvp
+!include <C4/C4_Container>
+
+LAYOUT_TOP_DOWN()
+skinparam nodesep 40
+skinparam ranksep 60
+
+title Банк «Стандарт» — C4 Container: MVP открытия депозитов онлайн
+
+Person(new_client, "Новый клиент", "Выбирает депозит и подаёт заявку на Сайте")
+Person(client, "Клиент", "Действующий клиент банка")
+
+System(site, "Сайт", "Витрина ставок и форма заявки с защитой от спама")
+System(cc_sys, "Система кол-центра", "Обработка заявок новых клиентов")
+
+System_Boundary(ibank, "Интернет-банк (основной и резервный ЦОД)") {
+    Container(api_gw, "Балансировщик нагрузки / API Gateway", "Nginx / Reverse Proxy", "TLS-терминация, распределение нагрузки между 2 ЦОД, маршрутизация запросов")
+    Container(ibank_monolith, "Монолит Интернет-банка", "ASP.NET MVC 4.5", "Авторизация, текущие счета, платежи, встроенный UI-раздел депозитов")
+    ContainerDb(ibank_db, "БД Интернет-банка", "MS SQL (Always On, 2 ЦОД)", "Профили и сессии клиентов, локальный кэш счетов и история платежей")
+    Container(deposit_svc, "Сервис депозитов", ".NET 8 (ASP.NET Core)", "Витрина общих и персональных ставок (in-memory кэш), приём заявок, СМС-подтверждение")
+    ContainerDb(deposit_db, "БД Сервиса депозитов", "MS SQL (репликация, 2 ЦОД)", "Актуальные ставки, заявки клиентов, статусы, коды подтверждения, аудит")
+}
+
+ContainerQueue(kafka, "Брокер сообщений", "Apache Kafka (кластер, 2 ЦОД)", "Топики: deposit-applications, deposit-rates, deposit-status-events")
+
+System_Boundary(abs, "АБС") {
+    Container(abs_int, "Сервис интеграции АБС", "Java Spring Boot", "Вычитка заявок из Kafka с троттлингом, публикация ставок и статусов, отправка СМС")
+    ContainerDb(abs_db, "БД и логика АБС", "Oracle PL/SQL", "Учёт счетов, бухгалтерия, разделы депозитов, кредитов и модуль ведения ставок")
+    Container(abs_client, "Клиент АБС", "Delphi", "Рабочее место бэк-офисов депозитов и кредитов с разграничением прав")
+}
+
+System(sms_gw, "СМС-шлюз", "Отправка СМС-кодов и уведомлений")
+System_Ext(telecom, "Телеком-оператор", "Внешний сервис доставки СМС")
+
+Person(cc_operator, "Оператор кол-центра", "Обрабатывает заявки с Сайта")
+Person(dep_mgr, "Менеджер бэк-офиса депозитов", "Утверждает ставки и обрабатывает заявки в АБС")
+Person(cred_mgr, "Менеджер бэк-офиса кредитов", "Вносит кредитные параметры ставок в АБС")
+
+Rel(new_client, site, "Смотрит ставки, подаёт заявку", "HTTPS")
+Rel(site, api_gw, "Запрашивает актуальные ставки", "HTTPS / REST")
+Rel(site, cc_sys, "Передаёт заявку нового клиента", "HTTPS / REST")
+Rel_U(cc_operator, cc_sys, "Обрабатывает заявки с Сайта", "HTTPS")
+Rel_Back(new_client, cc_operator, "Звонит с условиями\nи приглашением в отделение", "Телефон")
+
+Rel(client, api_gw, "Смотрит ставки, подаёт заявку,\nподтверждает СМС-кодом", "HTTPS")
+Rel(api_gw, ibank_monolith, "Маршрутизирует авторизацию,\nсчета и UI", "HTTP")
+Rel(api_gw, deposit_svc, "Маршрутизирует запросы\nпо депозитам и ставкам", "HTTP / REST")
+
+Rel(ibank_monolith, ibank_db, "Читает профили, сессии\nи локальные данные счетов", "TDS / SQL")
+Rel(deposit_svc, ibank_monolith, "Проверяет сессию, получает\nпрофиль (телефон) и кэш счетов", "HTTP / REST")
+Rel(deposit_svc, deposit_db, "Хранит ставки, заявки, коды и аудит", "TDS / SQL")
+Rel(deposit_svc, sms_gw, "Отправляет СМС-код подтверждения", "HTTPS / REST")
+
+BiRel(deposit_svc, kafka, "Публикует заявки;\nчитает ставки и статусы", "Kafka Protocol")
+BiRel(abs_int, kafka, "Читает заявки (с троттлингом);\nпубликует ставки и статусы", "Kafka Protocol")
+
+Rel(abs_int, abs_db, "Записывает заявки; читает\nставки и статусы", "JDBC / PL/SQL")
+Rel(abs_int, sms_gw, "Отправляет СМС о ставке\nи открытии депозита", "HTTPS / REST")
+Rel_U(abs_client, abs_db, "Работает с депозитами,\nкредитами и ставками", "Oracle Net / PL/SQL")
+Rel_U(dep_mgr, abs_client, "Утверждает ставки,\nобрабатывает заявки", "GUI")
+Rel_U(cred_mgr, abs_client, "Вносит параметры\nрасчёта ставок", "GUI")
+
+Rel(sms_gw, telecom, "Передаёт СМС", "HTTPS / SMPP")
+Rel_Back(client, telecom, "Доставляет СМС-коды\nи уведомления", "SMS")
+
+SHOW_LEGEND()
+
+@enduml
